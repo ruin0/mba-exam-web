@@ -1,0 +1,21 @@
+# 统一行尾，避免 Windows 上 core.autocrlf 导致工作区反复显示「有改动」
+#
+# 重要：data/payload.enc.js 是 ~8 MB 的 base64 密文（题库/词典/图片），
+# 必须放在下面的文本规则**之前**。gitattributes 是「后匹配覆盖先匹配」，
+# 如果 *.js 排在它前面，它会被当成文本做行尾转换。
+# 密文 base64 不含 \r\n，转换本身无害，但标记 binary 最稳妥。
+data/payload.enc.js binary
+exam/data/payload.enc.js binary
+
+*.js    text eol=lf
+*.json  text eol=lf
+*.html  text eol=lf
+*.md    text eol=lf
+*.txt   text eol=lf
+*.yml   text eol=lf
+*.py    text eol=lf
+
+# 二进制资源，禁止任何转换
+*.png   binary
+*.jpg   binary
+*.pdf   binary

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>模考成绩导出</title>
+<style>
+  :root { --line:#e3e6ea; --tx:#1c1f24; --tx2:#5b6472; --blue:#2b6cb0; --green:#1f7a44; --red:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 28px; font:15px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; color:var(--tx); background:#fafbfc; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--tx2); font-size:13px; margin-bottom:18px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th,td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; }
+  th { color:var(--tx2); font-weight:600; background:#f6f8fa; }
+  .ok { color:var(--green); font-weight:600; }
+  .no { color:var(--red); font-weight:600; }
+  .big { font-size:26px; font-weight:700; }
+  .muted { color:var(--tx2); }
+  button { font:inherit; padding:8px 16px; border-radius:8px; border:1px solid var(--blue); background:var(--blue); color:#fff; cursor:pointer; margin-right:8px; }
+  button.ghost { background:#fff; color:var(--blue); }
+  textarea { width:100%; height:180px; font:12px/1.5 Consolas,monospace; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .err { color:var(--red); background:#fff4f4; border:1px solid #f3c6c6; padding:12px 14px; border-radius:8px; }
+  .tips { font-size:13px; color:var(--tx2); }
+  .tips code { background:#eef1f5; padding:1px 5px; border-radius:4px; font-size:12px; }
+</style>
+</head>
+<body>
+<h1>模考成绩导出</h1>
+<div class="sub">读取本浏览器里「MBA 模考」保存的考试记录，生成可直接发给老师的明细。</div>
+
+<div id="app"></div>
+
+<script>
+(function () {
+  const app = document.getElementById('app');
+
+  function fail(msg) {
+    app.innerHTML = '<div class="err">' + msg + '</div>';
+  }
+
+  // 不依赖 mba_auth：直接扫描所有账号下的记录键，取有数据的那几份
+  let recs = [];
+  let usedKeys = [];
+  try {
+    const keys = Object.keys(localStorage).filter(k => k.indexOf('mba_exam_records_v1') === 0);
+    keys.forEach(k => {
+      try {
+        const arr = JSON.parse(localStorage.getItem(k) || '[]');
+        if (Array.isArray(arr) && arr.length) {
+          usedKeys.push(k + '（' + arr.length + ' 条）');
+          recs = recs.concat(arr);
+        }
+      } catch (e) { /* 跳过坏记录 */ }
+    });
+  } catch (e) {
+    return fail('浏览器不允许读取本地存储：' + e.message);
+  }
+  recs.sort((a, b) => String(b.at || b.date).localeCompare(String(a.at || a.date)));
+  const key = usedKeys.join(' ｜ ') || '（未找到）';
+
+  if (!Array.isArray(recs) || recs.length === 0) {
+    let allKeys = [];
+    try { allKeys = Object.keys(localStorage).filter(k => k.indexOf('mba') === 0); } catch (e) {}
+    return fail(
+      '<b>没读到考试记录。</b><br>' +
+      '找到的记录键：<code>' + (typeof usedKeys !== 'undefined' ? usedKeys.join(', ') : '无') + '</code><br>' +
+      'localStorage 里的 mba 键：<code>' + (allKeys.join(', ') || '（空）') + '</code><br><br>' +
+      '通常有两种原因：<br>' +
+      '1) 请用<b>做考试时的同一个浏览器</b>打开本页（Chrome 和 Edge 的本地存储不互通）；<br>' +
+      '2) 浏览器不允许 file:// 页面读取本地存储，请改用下面的 DevTools 方法（见页面最下方）。'
+    );
+  }
+
+  const latest = recs[0];
+  const detail = latest.detail || [];
+  const obj = detail.filter(d => d.correct !== null && d.correct !== undefined);
+  const right = obj.filter(d => d.correct).length;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
+  const subjectName = { zg: '管综', en: '英语二' }[latest.subject] || latest.subject;
+
+  let html = '';
+  html += '<div class="card"><h2>最近一次考试 · ' + esc(subjectName) + ' · ' + esc(latest.date) + ' ' + esc(latest.at || '') + '</h2>';
+  html += '<div class="big">' + latest.score + ' <span class="muted" style="font-size:15px">/ ' + latest.full + ' 分</span></div>';
+  html += '<div class="muted">客观题答对 ' + right + ' / ' + obj.length + ' 题　用时 ' +
+          Math.floor((latest.seconds || 0) / 60) + ' 分 ' + ((latest.seconds || 0) % 60) + ' 秒' +
+          '　模式 ' + esc(latest.mode || '') + (latest.year ? '　年份 ' + latest.year : '') + '</div>' +
+          '<div class="muted" style="font-size:12px;margin-top:4px">记录键：' + esc(key) + '</div></div>';
+
+  // 分部分统计
+  const byPart = {};
+  detail.forEach(d => {
+    const p = d.part || 'other';
+    byPart[p] = byPart[p] || { n: 0, right: 0, full: 0, got: 0 };
+    byPart[p].n += 1;
+    byPart[p].full += d.full || 0;
+    byPart[p].got += d.gained || 0;
+    if (d.correct) byPart[p].right += 1;
+  });
+  html += '<div class="card"><h2>分部分得分</h2><table><tr><th>部分</th><th>题数</th><th>答对</th><th>得分 / 满分</th></tr>';
+  Object.keys(byPart).forEach(p => {
+    const b = byPart[p];
+    html += '<tr><td>' + esc(p) + '</td><td>' + b.n + '</td><td>' + b.right + '</td><td>' +
+            Math.round(b.got * 10) / 10 + ' / ' + b.full + '</td></tr>';
+  });
+  html += '</table></div>';
+
+  // 逐题明细
+  html += '<div class="card"><h2>逐题明细（最近一次）</h2><table><tr><th>题号</th><th>部分</th><th>考点</th><th>你的答案</th><th>正确答案</th><th>结果</th><th>用时</th></tr>';
+  detail.forEach(d => {
+    const res = d.correct === null || d.correct === undefined ? '<span class="muted">主观</span>'
+              : (d.correct ? '<span class="ok">对</span>' : '<span class="no">错</span>');
+    html += '<tr><td>' + esc(d.no) + '</td><td>' + esc(d.part) + '</td><td>' + esc(d.tag) +
+            '</td><td>' + esc(d.choice || '未答') + '</td><td>' + esc(d.answer || '') +
+            '</td><td>' + res + '</td><td>' + esc(d.seconds) + 's</td></tr>';
+  });
+  html += '</table></div>';
+
+  // 全部记录
+  if (recs.length > 1) {
+    html += '<div class="card"><h2>全部记录（' + recs.length + ' 次）</h2><table><tr><th>日期</th><th>科目</th><th>得分</th><th>题数</th></tr>';
+    recs.forEach(r => {
+      const n = (r.detail || []).length;
+      html += '<tr><td>' + esc(r.date) + ' ' + esc(r.at || '') + '</td><td>' + esc(r.subject) +
+              '</td><td>' + r.score + ' / ' + r.full + '</td><td>' + n + '</td></tr>';
+    });
+    html += '</table></div>';
+  }
+
+  html += '<div class="card"><h2>导出</h2>' +
+          '<button id="dl">下载 JSON 文件</button>' +
+          '<button class="ghost" id="cp">复制全部记录</button>' +
+          '<p class="tips">下载后把文件发给老师即可；点「复制」则把内容粘贴到聊天窗口。</p>' +
+          '<textarea id="ta" readonly></textarea></div>';
+
+  app.innerHTML = html;
+
+  const payload = JSON.stringify(recs, null, 1);
+  document.getElementById('ta').value = payload;
+
+  document.getElementById('dl').onclick = function () {
+    const blob = new Blob([payload], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '模考记录_' + latest.date + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  };
+
+  document.getElementById('cp').onclick = function () {
+    const ta = document.getElementById('ta');
+    ta.select();
+    try { document.execCommand('copy'); this.textContent = '已复制'; }
+    catch (e) { this.textContent = '请手动全选复制'; }
+  };
+})();
+</script>
+
+<div class="card" style="margin-top:16px">
+  <h2>如果上面提示「没读到记录」</h2>
+  <p class="tips">在做过考试的那个浏览器里打开原考试页（<code>exam/index.html</code>），按 <code>F12</code> → 选 <b>Console</b>，粘贴下面一行回车：</p>
+  <textarea readonly style="height:90px">copy(localStorage.getItem('mba_exam_records_v1:' + ((JSON.parse(localStorage.getItem('mba_auth')||'null')||{}).u || 'local')))</textarea>
+  <p class="tips">它会把这几次考试的完整记录复制到剪贴板，你直接粘贴到对话里发给我就行。</p>
+</div>
+
+</body>
+</html>
