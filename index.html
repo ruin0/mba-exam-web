@@ -116,20 +116,9 @@
 <script>
 (function () {
   const chip = document.getElementById('acct-chip');
-  const u = window.MBAAuth && MBAAuth.user();
-  if (u) {
-    // 已登录：显示账号 + 退出（退出后留在首页，再进功能页会要求重新登录）
-    chip.innerHTML = '当前账号 <b></b> <span class="sep">|</span> <a href="#" id="logout">退出登录</a>';
-    chip.querySelector('b').textContent = u;
-    chip.querySelector('#logout').onclick = (e) => {
-      e.preventDefault();
-      MBAAuth.logout();
-      location.reload();
-    };
-  } else {
-    // 未登录：功能页会先跳登录页，这里给个主动入口
-    chip.innerHTML = '未登录 <span class="sep">|</span> <a href="login.html">登录</a>';
-  }
+  if (!chip) return;
+  // 不再要求登录。数据存在本机浏览器里，换设备/清缓存不会同步。
+  chip.innerHTML = '本机模式 <span class="sep">·</span> 数据只存在这个浏览器里';
 })();
 </script>
 
